@@ -70,6 +70,10 @@ class Device {
   Status powerOff();
   Status sleep();
 
+  // Panel-layer synchronization: wait for a previously issued activation
+  // refresh to finish if one is still pending. Independent of refresh progress.
+  Status wait();
+
   void probeReset();
   void probeDump();
 
@@ -84,7 +88,6 @@ class Device {
     _health = Health::NeedReset;
     return st;
   }
-  bool refreshMore() const { return _refresh_pending || _refreshEngine.morePending(); }
   Status ensureMode(RefreshMode mode);
   Status writePlanes(const uint8_t* bw, const uint8_t* red);
 
@@ -97,6 +100,9 @@ class Device {
 
   uint8_t _current_mode;
   Health _health;
+  // True while a panel activation refresh has been issued but its BUSY
+  // completion has not been waited for yet. This is panel-layer wait debt,
+  // never part of refresh-engine progress (more).
   bool _refresh_pending;
   bool _allocated;
 };

@@ -423,7 +423,10 @@ Status GxEPD2_SSD16XX_Driver::drain(RefreshMode mode) {
     if (st != Status::Ok) return st;
     if (++guard > 1000) return Status::Timeout;
   } while (more);
-  return Status::Ok;
+  // drain() is an explicit synchronization helper: consume a panel activation
+  // left pending by an earlier wait=false call even when progress was already
+  // idle (no frame issued by the last refreshStep).
+  return _device->wait();
 }
 
 #if !GXEPD2_SSD16XX_1BPP

@@ -297,11 +297,85 @@ static void static_partial(epd_test_t* t, RefreshMode mode) {
 #endif
 
 #if EPD_TEST_BENCH
+static bool async_prepare(epd_test_t* t) {
+  fill(t, LVL_W);
+  if (draw(t) != Status::Ok || !full(t, RefreshMode::FullOtp)) return false;
+  wait_ms(200);
+  const int rw = t->width / 3 > 8 ? t->width / 3 : 8;
+  const int rh = t->height / 4 > 8 ? t->height / 4 : 8;
+  rect(t, t->width / 4, t->height / 3, rw, rh, LVL_K);
+  return draw(t) == Status::Ok;
+}
+
+static bool async_more_loop(epd_test_t* t, bool wait, int* steps_out) {
+  bool more = false;
+  int steps = 0;
+  Status st = Status::Ok;
+  do {
+    st = t->dev->refreshStep(RefreshMode::Partial, wait, &more);
+    steps++;
+  } while (st == Status::Ok && more && steps < 200);
+  *steps_out = steps;
+  return st == Status::Ok && !more;
+}
+
+static void async_more_phase(epd_test_t* t) {
+  epd_log_i(TAG, "== ASYNC wait=false/more");
+  if (!async_prepare(t)) {
+    epd_log_i(TAG, "ASYNC prepare FAILED");
+    return;
+  }
+  int steps_async = 0;
+  const bool ok_async = async_more_loop(t, false, &steps_async);
+  epd_log_i(TAG, "ASYNC wait=false: steps=%d more=%d", steps_async, ok_async ? 0 : 1);
+  if (!ok_async) {
+    epd_log_i(TAG, "ASYNC wait=false FAILED");
+    return;
+  }
+
+  // The wait=false loop ended with panel BUSY possibly pending. This next
+  // plane-writing full refresh must consume that pending wait before writing.
+  fill(t, LVL_W);
+  if (draw(t) != Status::Ok || !full(t, RefreshMode::FullOtp)) {
+    epd_log_i(TAG, "ASYNC lazy-wait restore FAILED");
+    return;
+  }
+  wait_ms(200);
+
+  // Same refresh with wait=true must produce the same progress step count.
+  const int rw = t->width / 3 > 8 ? t->width / 3 : 8;
+  const int rh = t->height / 4 > 8 ? t->height / 4 : 8;
+  rect(t, t->width / 4, t->height / 3, rw, rh, LVL_K);
+  if (draw(t) != Status::Ok) {
+    epd_log_i(TAG, "ASYNC wait=true draw FAILED");
+    return;
+  }
+  int steps_wait = 0;
+  const bool ok_wait = async_more_loop(t, true, &steps_wait);
+  epd_log_i(TAG, "ASYNC wait=true: steps=%d more=%d", steps_wait, ok_wait ? 0 : 1);
+
+  // Leave a wait=false activation pending with the engine already idle, then
+  // verify drain() explicitly consumes that panel wait before returning.
+  rect(t, 0, 0, rw, rh, LVL_K);
+  int steps_drain = 0;
+  const bool ok_drain_async =
+      (draw(t) == Status::Ok) && async_more_loop(t, false, &steps_drain);
+  const Status drain_st =
+      ok_drain_async ? t->dev->drain(RefreshMode::Partial) : Status::InvalidState;
+  epd_log_i(TAG, "ASYNC drain pending: %s steps=%d",
+            drain_st == Status::Ok ? "PASS" : "FAIL", steps_drain);
+
+  const bool pass = ok_wait && steps_async == steps_wait && drain_st == Status::Ok;
+  epd_log_i(TAG, "ASYNC result: %s (async=%d wait=%d)", pass ? "PASS" : "FAIL",
+            steps_async, steps_wait);
+}
+
 static void dynamic_phase(epd_test_t* t) {
   epd_log_i(TAG, "== DYNAMIC");
   run_motion(t, RefreshMode::Partial, MIX_FRAMES, false);
   wait_ms(1000);
   run_motion(t, RefreshMode::Partial, 200, true);
+  async_more_phase(t);
 }
 #endif
 

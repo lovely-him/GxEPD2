@@ -125,16 +125,26 @@ class GxEPD2_SSD16XX_Driver : public GxEPD2_EPD {
   //   FullOtp     controller OTP full waveform
   //   Partial     custom 4-level partial waveform (multi-frame state machine)
   //   PartialOtp  controller OTP partial waveform
-  // wait=true blocks until panel BUSY releases. wait=false starts/advances one
-  // step and returns; a later call waits for the previous BUSY before writing
-  // new planes. more is set to true when further calls are required; call until
-  // more is false (or use drain()). Returns InvalidArg for an invalid mode,
-  // Timeout on BUSY timeout, and the device status on other failures.
+  // wait controls only the wait after the panel activation issued by this
+  // call: wait=true blocks until that BUSY releases; wait=false returns after
+  // launching it and leaves completion pending. Before writing planes for a
+  // later frame the driver always waits for the previous activation if needed,
+  // independent of wait. If no frame is issued, wait performs no panel wait.
+  // more reports refresh-engine progress only: true while another frame/budget
+  // step is required. It is independent of wait and of pending panel BUSY. In
+  // particular, a wait=false final step can return more=false while the panel
+  // activation is still busy; the next plane-writing refresh, powerOff(),
+  // sleep() or drain() waits for it first. Call until more is false (or use
+  // drain() to also wait for panel completion). Returns InvalidArg for an
+  // invalid mode, Timeout on BUSY timeout, and the device status on other
+  // failures.
   GxEPD2_SSD16XX::Status refreshStep(GxEPD2_SSD16XX::RefreshMode mode, bool wait,
                                      bool* more = nullptr);
 
-  // Run refreshStep(mode, true, &more) until no more steps remain.
-  // Returns Timeout if the state machine does not converge within 1000 steps.
+  // Run refreshStep(mode, true, &more) until no more refresh frames remain,
+  // then wait for any panel activation still pending (for example one left by
+  // an earlier wait=false step). Returns Timeout if the state machine does not
+  // converge within 1000 steps or if the final panel wait times out.
   GxEPD2_SSD16XX::Status drain(GxEPD2_SSD16XX::RefreshMode mode);
 
 #if !GXEPD2_SSD16XX_1BPP

@@ -109,11 +109,10 @@ Status Device::refresh(RefreshMode mode, bool wait, bool* more) {
   const bool has_frame = _refreshEngine.preDisplay(mode, &bw_plane, &red_plane);
 
   if (!has_frame) {
-    if (wait) {
-      st = waitPending();
-      if (st != Status::Ok) return st;
-    }
-    if (more != nullptr) *more = refreshMore();
+    // No activation refresh is issued and no panel write occurs. wait only
+    // applies after an activation issued by this call, so pending panel BUSY
+    // stays lazy for the next panel write. more reflects refresh progress only.
+    if (more != nullptr) *more = _refreshEngine.morePending();
     return Status::Ok;
   }
   _probe.lap(PROBE_STAGE_MASK);
@@ -155,7 +154,7 @@ Status Device::refresh(RefreshMode mode, bool wait, bool* more) {
   _probe.timingEnd();
   _probe.incRefresh();
 
-  if (more != nullptr) *more = refreshMore();
+  if (more != nullptr) *more = _refreshEngine.morePending();
   return Status::Ok;
 }
 
@@ -192,14 +191,20 @@ Status Device::calibPush(const uint8_t* black_mask, const uint8_t* white_mask) {
 }
 #endif
 
+Status Device::wait() { return waitPending(); }
+
 Status Device::powerOff() {
-  Status st = _controller.powerOff();
+  Status st = waitPending();
+  if (st != Status::Ok) return st;
+  st = _controller.powerOff();
   _current_mode = MODE_NONE;
   return st;
 }
 
 Status Device::sleep() {
-  Status st = _controller.sleep();
+  Status st = waitPending();
+  if (st != Status::Ok) return st;
+  st = _controller.sleep();
   _current_mode = MODE_NONE;
   return st;
 }

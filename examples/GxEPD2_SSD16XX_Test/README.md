@@ -115,6 +115,10 @@ Define `-DGXEPD2_SSD16XX_1BPP=1` to compile the driver in 1bpp K/W mode:
   original OTP modes;
 - custom `Full` and `Partial` (InkBoy-style 4 bit per-pixel counters) are both
   supported, including asynchronous `refreshStep(..., wait=false, ...)`;
+  `more` reports only remaining refresh-engine frames/budget, independent of
+  `wait` and pending panel BUSY; a final `wait=false` step may return
+  `more=false` while the panel is still busy, and the next plane-writing
+  refresh, `powerOff()`, `sleep()` or `drain()` waits for it first;
 - white maintenance (`GXEPD2_SSD16XX_WHITE_MAINT_THRESHOLD`) is retained;
 - the 2bpp/4-level extension methods (`fillLevel`, `writeLevelBitmap`,
   `calibPush`, `canvasStrideLevel`, `canvasBytes`) are not declared in this
@@ -148,8 +152,12 @@ do {
 } while (more);
 ```
 
-Available modes: `Full`, `FullOtp`, `Partial`, `PartialOtp`. Other extension
-methods: `drain()`, `calibPush()`, `partialChanges()`, `canvasWidth/Height()`,
+Available modes: `Full`, `FullOtp`, `Partial`, `PartialOtp`. `refreshStep()`'s
+`wait` only controls whether the activation issued by that call is waited for;
+`more` reports only remaining refresh progress. A `wait=false` final step can
+return `more=false` before panel BUSY ends; use `wait=true` on the final call or
+`drain()` when the caller needs the panel to be idle before returning. Other
+extension methods: `drain()`, `calibPush()`, `partialChanges()`, `canvasWidth/Height()`,
 `canvasStrideLevel()`, `canvasBytes()`, `isReady()`, `panelName()`,
 `probeReset()`, `probeDump()`. See `src/GxEPD2_SSD16XX.h` and
 `src/ssd16xx/ssd16xx_config.h` for buffer layouts, return statuses and build
