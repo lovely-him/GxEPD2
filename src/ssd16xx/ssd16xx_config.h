@@ -4,6 +4,16 @@
 #ifndef _GXEPD2_SSD16XX_CONFIG_H_
 #define _GXEPD2_SSD16XX_CONFIG_H_
 
+// Compile-time 1bpp monochrome mode.
+// 0: full 4-level (2bpp) engine with legacy 1bpp compatibility API.
+// 1: 1bpp canvas/engine (K/W only) with all four refresh modes (Full, FullOtp,
+//    Partial, PartialOtp). The 2bpp/4-level extension APIs are not declared in
+//    this mode; 1bpp data is written through writeImage()/writeImagePart() and
+//    the other existing 1bpp driver methods.
+#ifndef GXEPD2_SSD16XX_1BPP
+#define GXEPD2_SSD16XX_1BPP 0
+#endif
+
 // Master switch for runtime instrumentation. When 0, probe methods compile to
 // no-ops and the timing/counter switches below are forced off.
 #ifndef GXEPD2_SSD16XX_PROBE

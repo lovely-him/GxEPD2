@@ -17,6 +17,7 @@ Status Ssd16xxController::activate(uint8_t control, bool wait) {
 
 Status Ssd16xxController::init() {
   const PanelDesc& pd = _panel;
+  _power_is_on = false;
   _io.reset();
 
   Status st = _io.command(0x12, nullptr, 0);  // SWRESET

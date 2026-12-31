@@ -1,5 +1,6 @@
 #include "ssd16xx_refresh.h"
 
+#if !GXEPD2_SSD16XX_1BPP
 #include <stdlib.h>
 #include <string.h>
 
@@ -508,3 +509,4 @@ void RefreshEngine::syncBinaryState() {
 }
 
 }  // namespace gxepd2_ssd16xx
+#endif  // !GXEPD2_SSD16XX_1BPP

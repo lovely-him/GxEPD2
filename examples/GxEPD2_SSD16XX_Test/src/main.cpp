@@ -43,6 +43,7 @@ static const int PIN_SCLK = 11;
 static const int PIN_MOSI = 12;
 #endif
 
+#if !GXEPD2_SSD16XX_1BPP
 #if defined(__has_include)
 #if __has_include("gray_image.h")
 #include "gray_image.h"
@@ -56,6 +57,7 @@ static const int PIN_MOSI = 12;
 #if __has_include("video_gray_info.h")
 #include "video_gray_info.h"
 #define HAVE_VIDEO_GRAY 1
+#endif
 #endif
 #endif
 #endif
@@ -89,6 +91,7 @@ void setup() {
   }
 
   epd_test_assets_t a = {0};
+#if !GXEPD2_SSD16XX_1BPP
 #if defined(HAVE_GRAY_IMAGE)
   EPD_TEST_SET_IMAGE(&a, gray_image, GRAY_IMAGE);
 #endif
@@ -97,6 +100,7 @@ void setup() {
 #endif
 #if defined(HAVE_VIDEO_GRAY)
   EPD_TEST_ADD_VIDEO(&a, &test, "VIDEO[4]", "video_gray", VIDEO_GRAY, 4);
+#endif
 #endif
 
   epd_test_run_all(&test, &a);

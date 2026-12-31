@@ -1,5 +1,6 @@
 #include "ssd16xx_canvas.h"
 
+#if !GXEPD2_SSD16XX_1BPP
 #include <stdlib.h>
 #include <string.h>
 
@@ -72,3 +73,4 @@ Status Canvas::writeLevelBitmap(const uint8_t* buf, size_t len) {
 }
 
 }  // namespace gxepd2_ssd16xx
+#endif  // !GXEPD2_SSD16XX_1BPP

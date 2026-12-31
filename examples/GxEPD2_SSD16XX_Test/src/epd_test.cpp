@@ -43,6 +43,21 @@ static inline uint32_t us_elapsed(uint32_t start, uint32_t now) {
   return now - start;
 }
 
+#if GXEPD2_SSD16XX_1BPP
+static inline void put_px(uint8_t* row, int x, uint8_t level) {
+  const uint8_t bit = (uint8_t)(0x80u >> (x & 7));
+  if (level == LVL_W) {
+    row[x >> 3] |= bit;
+  } else {
+    row[x >> 3] &= (uint8_t)~bit;
+  }
+}
+
+static inline unsigned get_px(const uint8_t* row, int x) {
+  return (row[x >> 3] & (uint8_t)(0x80u >> (x & 7))) != 0u ? (unsigned)LVL_W
+                                                               : (unsigned)LVL_K;
+}
+#else
 static inline void put_px(uint8_t* row, int x, uint8_t level) {
   const unsigned sh = 6u - 2u * (unsigned)(x & 3);
   row[x >> 2] = (uint8_t)((row[x >> 2] & ~(3u << sh)) | ((level & 3u) << sh));
@@ -51,9 +66,14 @@ static inline void put_px(uint8_t* row, int x, uint8_t level) {
 static inline unsigned get_px(const uint8_t* row, int x) {
   return (unsigned)((row[x >> 2] >> (6u - 2u * (unsigned)(x & 3))) & 3u);
 }
+#endif
 
 static void fill(epd_test_t* t, uint8_t level) {
+#if GXEPD2_SSD16XX_1BPP
+  memset(t->canvas, level == LVL_W ? 0xFF : 0x00, t->canvas_bytes);
+#else
   memset(t->canvas, (uint8_t)((level & 3u) * 0x55u), t->canvas_bytes);
+#endif
 }
 
 static void rect(epd_test_t* t, int x, int y, int rw, int rh, uint8_t level) {
@@ -62,14 +82,19 @@ static void rect(epd_test_t* t, int x, int y, int rw, int rh, uint8_t level) {
   if (x + rw > t->width) rw = t->width - x;
   if (y + rh > t->height) rh = t->height - y;
   if (rw <= 0 || rh <= 0) return;
-  const uint8_t v = (uint8_t)((level & 3u) * 0x55u);
   const int x1 = x + rw;
   for (int yy = y; yy < y + rh; yy++) {
+#if GXEPD2_SSD16XX_1BPP
+    uint8_t* row = t->canvas + (size_t)yy * t->stride;
+    for (int xx = x; xx < x1; xx++) put_px(row, xx, level);
+#else
+    const uint8_t v = (uint8_t)((level & 3u) * 0x55u);
     uint8_t* row = t->canvas + (size_t)yy * t->stride_level;
     int xx = x;
     while (xx < x1 && (xx & 3)) put_px(row, xx++, level);
     for (; xx + 4 <= x1; xx += 4) row[xx >> 2] = v;
     while (xx < x1) put_px(row, xx++, level);
+#endif
   }
 }
 
@@ -84,7 +109,13 @@ static void orient(epd_test_t* t, uint8_t bg, uint8_t fg) {
 #endif
 
 static Status draw(epd_test_t* t) {
+#if GXEPD2_SSD16XX_1BPP
+  if (!t->dev->isReady()) return Status::InvalidState;
+  t->dev->writeImage(t->canvas, 0, 0, t->width, t->height, false, false, false);
+  return Status::Ok;
+#else
   return t->dev->writeLevelBitmap(t->canvas, t->canvas_bytes);
+#endif
 }
 
 static bool full(epd_test_t* t, RefreshMode mode) {
@@ -430,8 +461,13 @@ bool epd_test_init(epd_test_t* t, GxEPD2_SSD16XX_Driver* dev) {
   t->width = dev->canvasWidth();
   t->height = dev->canvasHeight();
   t->stride = (t->width + 7) / 8;
+#if GXEPD2_SSD16XX_1BPP
+  t->stride_level = 0;
+  t->canvas_bytes = (size_t)t->stride * (size_t)t->height;
+#else
   t->stride_level = (t->width + 3) / 4;
   t->canvas_bytes = (size_t)t->stride_level * (size_t)t->height;
+#endif
   t->canvas = (uint8_t*)malloc(t->canvas_bytes);
   return t->canvas != NULL;
 }

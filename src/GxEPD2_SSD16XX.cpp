@@ -62,16 +62,27 @@ void GxEPD2_SSD16XX_Driver::allocateDevice() {
 }
 
 bool GxEPD2_SSD16XX_Driver::ensureReady() {
-  return (_device != nullptr) && _device->allocated();
+  return (_device != nullptr) && _device->ready();
 }
 
 void GxEPD2_SSD16XX_Driver::fillCanvasByte(uint8_t value) {
   if (!ensureReady()) return;
   const unsigned width = _device->width();
   const unsigned height = _device->height();
-  const unsigned stride_level = _device->strideLevel();
   uint8_t* fb = _device->frameBuffer();
 
+#if GXEPD2_SSD16XX_1BPP
+  const unsigned stride = _device->stride();
+  const unsigned rem = width & 7u;
+  const uint8_t tail = rem != 0u ? (uint8_t)(0xFFu << (8u - rem)) : 0xFFu;
+  for (unsigned y = 0; y < height; y++) {
+    uint8_t* row = fb + (size_t)y * stride;
+    memset(row, value, stride);
+    row[stride - 1u] &= tail;
+  }
+  _device->markCanvasDirty();
+#else
+  const unsigned stride_level = _device->strideLevel();
   for (unsigned y = 0; y < height; y++) {
     uint8_t* row = fb + (size_t)y * stride_level;
     for (unsigned bx = 0; bx < stride_level; bx++) {
@@ -88,6 +99,7 @@ void GxEPD2_SSD16XX_Driver::fillCanvasByte(uint8_t value) {
     }
   }
   _device->markCanvasDirty();
+#endif
 }
 
 void GxEPD2_SSD16XX_Driver::mergeImage1bpp(const uint8_t* bitmap, int16_t x_part, int16_t y_part,
@@ -106,7 +118,6 @@ void GxEPD2_SSD16XX_Driver::mergeImage1bpp(const uint8_t* bitmap, int16_t x_part
 
   const int screen_w = (int)_device->width();
   const int screen_h = (int)_device->height();
-  const int stride_level = (int)_device->strideLevel();
   uint8_t* fb = _device->frameBuffer();
 
   const int wb_bitmap = (w_bitmap + 7) / 8;
@@ -132,6 +143,40 @@ void GxEPD2_SSD16XX_Driver::mergeImage1bpp(const uint8_t* bitmap, int16_t x_part
   const int16_t out_bytes = (int16_t)((w1 + 7) / 8);
   bool touched = false;
 
+#if GXEPD2_SSD16XX_1BPP
+  const int stride = (int)_device->stride();
+  for (int16_t i = 0; i < h1; i++) {
+    const int16_t dest_y = (int16_t)(y1 + i);
+    if (dest_y < 0 || dest_y >= screen_h) continue;
+    uint8_t* dst_row = fb + (size_t)dest_y * stride;
+    for (int16_t j = 0; j < out_bytes; j++) {
+      int16_t idx;
+      if (mirror_y) {
+        idx = (int16_t)(src_x / 8 + j + dx / 8 +
+                        (h_bitmap - 1 - (y_part + i + dy)) * wb_bitmap);
+      } else {
+        idx = (int16_t)(src_x / 8 + j + dx / 8 + (y_part + i + dy) * wb_bitmap);
+      }
+      uint8_t data;
+      if (pgm) {
+        data = pgm_read_byte(&bitmap[idx]);
+      } else {
+        data = bitmap[idx];
+      }
+      if (invert) data = (uint8_t)~data;
+
+      const int16_t dest_x0 = (int16_t)(x1 + j * 8);
+      if (dest_x0 >= screen_w) break;
+      const int remaining = screen_w - (int)dest_x0;
+      const int cols = remaining >= 8 ? 8 : remaining;
+      const uint8_t valid = cols == 8 ? 0xFFu : (uint8_t)(0xFFu << (8 - cols));
+      uint8_t* dst = dst_row + (dest_x0 >> 3);
+      *dst = (uint8_t)((*dst & (uint8_t)~valid) | (data & valid));
+      touched = true;
+    }
+  }
+#else
+  const int stride_level = (int)_device->strideLevel();
   for (int16_t i = 0; i < h1; i++) {
     const int16_t dest_y = (int16_t)(y1 + i);
     if (dest_y < 0 || dest_y >= screen_h) continue;
@@ -167,6 +212,7 @@ void GxEPD2_SSD16XX_Driver::mergeImage1bpp(const uint8_t* bitmap, int16_t x_part
       }
     }
   }
+#endif
   if (touched) _device->markCanvasDirty();
 }
 
@@ -339,6 +385,7 @@ void GxEPD2_SSD16XX_Driver::hibernate() {
 
 // ---- Extension API --------------------------------------------------------
 
+#if !GXEPD2_SSD16XX_1BPP
 Status GxEPD2_SSD16XX_Driver::fillLevel(uint8_t level) {
   if (!ensureReady()) return Status::InvalidState;
   Status st = _device->fillLevel(level);
@@ -352,6 +399,7 @@ Status GxEPD2_SSD16XX_Driver::writeLevelBitmap(const uint8_t* buf, size_t len) {
   if (st == Status::Ok) _initial_write = false;
   return st;
 }
+#endif
 
 Status GxEPD2_SSD16XX_Driver::refreshStep(RefreshMode mode, bool wait, bool* more) {
   if (!ensureReady()) return Status::InvalidState;
@@ -378,6 +426,7 @@ Status GxEPD2_SSD16XX_Driver::drain(RefreshMode mode) {
   return Status::Ok;
 }
 
+#if !GXEPD2_SSD16XX_1BPP
 Status GxEPD2_SSD16XX_Driver::calibPush(const uint8_t* black_mask, const uint8_t* white_mask) {
   if (!ensureReady()) return Status::InvalidState;
   Status st = _device->calibPush(black_mask, white_mask);
@@ -387,6 +436,7 @@ Status GxEPD2_SSD16XX_Driver::calibPush(const uint8_t* black_mask, const uint8_t
   }
   return st;
 }
+#endif
 
 uint32_t GxEPD2_SSD16XX_Driver::partialChanges() const {
   return (_device != nullptr) ? _device->partialChanges() : 0u;
@@ -400,6 +450,7 @@ uint16_t GxEPD2_SSD16XX_Driver::canvasHeight() const {
   return (_device != nullptr) ? _device->height() : 0u;
 }
 
+#if !GXEPD2_SSD16XX_1BPP
 uint16_t GxEPD2_SSD16XX_Driver::canvasStrideLevel() const {
   return (_device != nullptr) ? _device->strideLevel() : 0u;
 }
@@ -407,9 +458,10 @@ uint16_t GxEPD2_SSD16XX_Driver::canvasStrideLevel() const {
 size_t GxEPD2_SSD16XX_Driver::canvasBytes() const {
   return (_device != nullptr) ? _device->levelSize() : 0u;
 }
+#endif
 
 bool GxEPD2_SSD16XX_Driver::isReady() const {
-  return (_device != nullptr) && _device->allocated();
+  return (_device != nullptr) && _device->ready();
 }
 
 const char* GxEPD2_SSD16XX_Driver::panelName() const {

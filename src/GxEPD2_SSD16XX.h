@@ -9,7 +9,16 @@
 // A driver instance owns its canvas and refresh buffers, allocated by init().
 // Calls are not thread-safe; do not call into the same instance concurrently.
 // Extension methods consume input buffers synchronously and never retain
-// pointers supplied by the caller.
+// pointers supplied by the caller. A hard refresh fault (BUSY timeout, SPI or
+// controller failure) makes isReady() false and requires init() to reset the
+// panel and buffers before further use; a BUSY timeout does not roll back the
+// state committed by a refresh command that was already accepted.
+//
+// When GXEPD2_SSD16XX_1BPP is set to 1, the canvas is a 1bpp K/W canvas and
+// existing writeImage()/writeImagePart()/writeScreenBuffer() methods are the
+// 1bpp data entry points. The 2bpp/4-level extension methods (fillLevel,
+// writeLevelBitmap, calibPush, canvasStrideLevel, canvasBytes) are
+// intentionally not declared in that build.
 
 #ifndef _GxEPD2_SSD16XX_H_
 #define _GxEPD2_SSD16XX_H_
@@ -19,6 +28,7 @@
 #include <stdint.h>
 
 #include "GxEPD2_EPD.h"
+#include "ssd16xx/ssd16xx_config.h"
 #include "ssd16xx/ssd16xx_types.h"
 
 namespace GxEPD2_SSD16XX {
@@ -94,9 +104,10 @@ class GxEPD2_SSD16XX_Driver : public GxEPD2_EPD {
   void powerOff() override;
   void hibernate() override;
 
-  // Extension API: explicit refresh modes, 2bpp K/D/L/W canvas, calibration and
-  // counters. Unless noted, methods return Status::InvalidState before init().
+  // Extension API: explicit refresh modes, change counters and calibration.
+  // Unless noted, methods return Status::InvalidState before init().
 
+#if !GXEPD2_SSD16XX_1BPP
   // Fill the complete 2bpp target canvas with one level:
   //   0 = K (black), 1 = D (dark gray), 2 = L (light gray), 3 = W (white).
   // Returns InvalidArg if level > 3.
@@ -107,6 +118,7 @@ class GxEPD2_SSD16XX_Driver : public GxEPD2_EPD {
   // (MSB first: bits 7:6 are the first pixel of the byte). len must equal
   // canvasBytes(). The data is copied; no panel I/O occurs until a refresh.
   GxEPD2_SSD16XX::Status writeLevelBitmap(const uint8_t* buf, size_t len);
+#endif
 
   // Advance one step of a refresh using the selected mode:
   //   Full        custom full-waveform LUT
@@ -125,29 +137,34 @@ class GxEPD2_SSD16XX_Driver : public GxEPD2_EPD {
   // Returns Timeout if the state machine does not converge within 1000 steps.
   GxEPD2_SSD16XX::Status drain(GxEPD2_SSD16XX::RefreshMode mode);
 
-  // Calibration hook: drive one custom Partial scan directly from two 1bpp
-  // panel-plane masks. Each mask is ((canvasWidth() + 7) / 8) * canvasHeight()
-  // bytes, row-major, MSB first. Masks must be disjoint
+#if !GXEPD2_SSD16XX_1BPP
+  // Calibration/debug helper: drive one custom Partial scan directly from two
+  // 1bpp panel-plane masks. Each mask is ((canvasWidth() + 7) / 8) *
+  // canvasHeight() bytes, row-major, MSB first. Masks must be disjoint
   // ((black_mask[i] & white_mask[i]) == 0); white_mask drives the BW plane and
-  // black_mask drives the RED plane. The 2bpp canvas is not modified.
+  // black_mask drives the RED plane. It does not update the canvas or the
+  // refresh state; do not use it as a normal display path.
   // Returns InvalidArg for null/overlapping masks, NotSupported if the panel
   // has no custom Partial waveform.
   GxEPD2_SSD16XX::Status calibPush(const uint8_t* black_mask, const uint8_t* white_mask);
+#endif
 
   // Cumulative count of pixel changes processed by partial/partial-OTP scans
   // since init() or the last full refresh; saturates at UINT32_MAX. Returns 0
   // before init().
   uint32_t partialChanges() const;
 
-  // Geometry of the 2bpp canvas; all values are 0 before successful init().
-  // canvasStrideLevel() is the row stride in bytes, canvasBytes() equals
-  // canvasStrideLevel() * canvasHeight().
+  // Canvas dimensions; 0 before successful init().
   uint16_t canvasWidth() const;
   uint16_t canvasHeight() const;
+#if !GXEPD2_SSD16XX_1BPP
+  // 2bpp canvas geometry: canvasStrideLevel() is the row stride in bytes,
+  // canvasBytes() equals canvasStrideLevel() * canvasHeight().
   uint16_t canvasStrideLevel() const;
   size_t canvasBytes() const;
+#endif
 
-  // True when the driver has allocated its canvas and refresh buffers.
+  // True when the driver is allocated and no hard refresh fault requires init().
   bool isReady() const;
 
   // Panel descriptor name, e.g. "GDEM0213B74WT" or "GDEY0154D67".

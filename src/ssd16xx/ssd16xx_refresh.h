@@ -12,6 +12,7 @@
 
 namespace gxepd2_ssd16xx {
 
+#if !GXEPD2_SSD16XX_1BPP
 enum class DriveState : uint8_t {
   Idle = 0,
   Active,
@@ -79,6 +80,7 @@ class RefreshEngine {
   uint8_t _maint_ticks;
   uint32_t _partial_changes;
 };
+#endif  // !GXEPD2_SSD16XX_1BPP
 
 }  // namespace gxepd2_ssd16xx
 

@@ -10,10 +10,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ssd16xx_config.h"
 #include "ssd16xx_types.h"
 
 namespace gxepd2_ssd16xx {
 
+#if !GXEPD2_SSD16XX_1BPP
 class Canvas {
  public:
   Canvas();
@@ -51,6 +53,7 @@ class Canvas {
   size_t _level_size;
   bool _dirty;
 };
+#endif  // !GXEPD2_SSD16XX_1BPP
 
 }  // namespace gxepd2_ssd16xx
 

@@ -34,6 +34,9 @@ Status Device::allocate() {
   return Status::Ok;
 }
 
+bool Device::ready() const { return _allocated && _health == Health::Ok; }
+
+#if !GXEPD2_SSD16XX_1BPP
 Status Device::fillLevel(uint8_t level) {
   if (!_allocated) return Status::InvalidState;
   return _canvas.fillLevel(level);
@@ -43,18 +46,12 @@ Status Device::writeLevelBitmap(const uint8_t* buf, size_t len) {
   if (!_allocated) return Status::InvalidState;
   return _canvas.writeLevelBitmap(buf, len);
 }
+#endif
 
 Status Device::panelReady() {
-  if (_health == Health::Dead) return Status::InvalidState;
-  if (_health != Health::NeedReset) return Status::Ok;
-  Status st = _controller.init();
-  if (st != Status::Ok) {
-    _health = Health::Dead;
-    return st;
-  }
-  _health = Health::Ok;
-  _current_mode = MODE_NONE;
-  _refresh_pending = false;
+  // Contract A: after a refresh fault an explicit init()/reset is required.
+  // Do not silently reinitialize the controller and continue with stale state.
+  if (_health != Health::Ok) return Status::InvalidState;
   return Status::Ok;
 }
 
@@ -162,6 +159,7 @@ Status Device::refresh(RefreshMode mode, bool wait, bool* more) {
   return Status::Ok;
 }
 
+#if !GXEPD2_SSD16XX_1BPP
 Status Device::calibPush(const uint8_t* black_mask, const uint8_t* white_mask) {
   if (!_allocated || black_mask == nullptr || white_mask == nullptr) {
     _probe.incInvalidArg();
@@ -192,6 +190,7 @@ Status Device::calibPush(const uint8_t* black_mask, const uint8_t* white_mask) {
   _refresh_pending = true;
   return waitPending();
 }
+#endif
 
 Status Device::powerOff() {
   Status st = _controller.powerOff();

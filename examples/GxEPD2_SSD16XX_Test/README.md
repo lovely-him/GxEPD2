@@ -52,6 +52,10 @@ flash is a separate interface on this board.
 | `gdem0213b74wt_bench` | ESP32-S3 | BENCH phase only (development helper) |
 | `gdem0213b74wt_nrf52840` | nRF52840 nodara | GDEM0213B74WT (122x250 visible, SSD1680) |
 | `gdey0154d67_nrf52840` | nRF52840 nodara | GDEY0154D67 (200x200, SSD1681) |
+| `gdem0213b74wt_1bpp` | ESP32-S3 | 1bpp mono, GDEM0213B74WT |
+| `gdey0154d67_1bpp` | ESP32-S3 | 1bpp mono, GDEY0154D67 |
+| `gdem0213b74wt_nrf52840_1bpp` | nRF52840 nodara | 1bpp mono, GDEM0213B74WT |
+| `gdey0154d67_nrf52840_1bpp` | nRF52840 nodara | 1bpp mono, GDEY0154D67 |
 
 ```sh
 # ESP32-S3 build/upload
@@ -69,8 +73,9 @@ SPIM EasyDMA cannot read flash/resident `const` buffers; this costs 1 KB of RAM.
 The nRF environments disable video (`EPD_TEST_VIDEO=0`).
 
 Configuration macros (defaults in `src/epd_test_config.h`):
-`EPD_TEST_FULL`, `EPD_TEST_OTP`, `EPD_TEST_PARTIAL`, `EPD_TEST_BENCH`,
-`EPD_TEST_GRAY`, `EPD_TEST_VIDEO` default to 1; `EPD_TEST_CALIB` defaults to 0.
+`EPD_TEST_FULL`, `EPD_TEST_OTP`, `EPD_TEST_PARTIAL`, `EPD_TEST_BENCH` default
+to 1; `EPD_TEST_GRAY` and `EPD_TEST_VIDEO` default to 1 in 4-level builds and
+0 in 1bpp builds; `EPD_TEST_CALIB` defaults to 0.
 Probe (`GXEPD2_SSD16XX_PROBE*`) is enabled by `platformio.ini` build flags.
 `GXEPD2_SSD16XX_SPI_TRACE=1` enables the `[SPI] C/D` trace used by `spi-diff`.
 On nRF52840 USB CDC, a serial capture tool must assert DTR to see output.
@@ -97,6 +102,36 @@ python "$HOME/.platformio/packages/tool-esptoolpy/esptool.py" --chip esp32s3 \
 ```
 
 Panel-specific assets are required; regenerate them when switching panels.
+
+## 1bpp mono build
+
+Define `-DGXEPD2_SSD16XX_1BPP=1` to compile the driver in 1bpp K/W mode:
+
+- the canvas is a 1bpp K/W buffer (`1` = white, `0` = black, MSB first);
+- existing `writeImage()`, `writeImagePart()`, `writeScreenBuffer()` and
+  `GxEPD2_BW` remain the 1bpp data entry points - no new 1bpp API is added;
+- all four refresh modes remain selectable: `Full`, `FullOtp`, `Partial`,
+  `PartialOtp`; the old no-argument `refresh()` API still defaults to the
+  original OTP modes;
+- custom `Full` and `Partial` (InkBoy-style 4 bit per-pixel counters) are both
+  supported, including asynchronous `refreshStep(..., wait=false, ...)`;
+- white maintenance (`GXEPD2_SSD16XX_WHITE_MAINT_THRESHOLD`) is retained;
+- the 2bpp/4-level extension methods (`fillLevel`, `writeLevelBitmap`,
+  `calibPush`, `canvasStrideLevel`, `canvasBytes`) are not declared in this
+  build; calling them is a compile error;
+- a hard refresh fault (BUSY timeout, SPI/controller failure) marks the device
+  not ready; the caller must call `init()` again before continuing (the
+  canvas/counters are reset to white and content must be redrawn).
+
+The example's `*_1bpp` environments build this test program in 1bpp mode. The
+same binary FULL/FULL_OTP/PARTIAL/PARTIAL_OTP/BENCH phases run (drawing through
+`writeImage`); GRAY, VIDEO and CALIB are compiled out because they require the
+2bpp/4-level APIs.
+
+```sh
+pio run -e gdem0213b74wt_nrf52840_1bpp
+pio run -e gdem0213b74wt_nrf52840_1bpp -t upload
+```
 
 ## Using the driver
 
